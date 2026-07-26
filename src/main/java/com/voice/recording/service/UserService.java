@@ -44,22 +44,26 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         }
         
         if (params.containsKey("nickname")) {
-            user.setNickname(params.get("nickname"));
+            String nickname = params.get("nickname");
+            user.setNickname(nickname == null ? null : nickname.trim());
         }
         if (params.containsKey("avatar")) {
-            user.setAvatar(params.get("avatar"));
+            String avatar = params.get("avatar");
+            user.setAvatar(avatar == null ? "" : avatar.trim());
         }
         if (params.containsKey("role")) {
-            user.setRole(params.get("role"));
+            String role = params.get("role");
+            user.setRole(role == null || role.isBlank() ? "普通用户" : role.trim());
         }
         if (params.containsKey("phone")) {
-            user.setPhone(params.get("phone"));
+            String phone = params.get("phone");
+            user.setPhone(phone == null ? "" : phone.trim());
         }
         if (params.containsKey("password")) {
             user.setPassword(params.get("password"));
         }
         
         this.updateById(user);
-        return user;
+        return this.getById(id);
     }
 }

@@ -18,6 +18,24 @@ public class UserController {
 
     private final UserService userService;
 
+    private Integer resolveCurrentUserId(HttpSession session, Integer requestUserId, String headerUserId) {
+        Object sessionUserId = session.getAttribute("userId");
+        if (sessionUserId instanceof Integer) {
+            return (Integer) sessionUserId;
+        }
+        if (requestUserId != null) {
+            return requestUserId;
+        }
+        if (headerUserId != null && !headerUserId.isBlank()) {
+            try {
+                return Integer.valueOf(headerUserId.trim());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     @PostMapping("/login")
     public Map<String, Object> login(@RequestBody Map<String, String> params, HttpSession session) {
         String username = params.get("username");
@@ -69,13 +87,30 @@ public class UserController {
     }
 
     @GetMapping("/current")
-    public Map<String, Object> getCurrentUser(HttpSession session) {
+    public Map<String, Object> getCurrentUser(
+            HttpSession session,
+            @RequestParam(value = "userId", required = false) Integer userId,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId
+    ) {
         Map<String, Object> result = new HashMap<>();
-        User user = (User) session.getAttribute("user");
+        Integer currentUserId = resolveCurrentUserId(session, userId, headerUserId);
         
-        if (user != null) {
+        if (currentUserId != null) {
+            User user = userService.getById(currentUserId);
+            if (user != null) {
+                session.setAttribute("userId", user.getId());
+                session.setAttribute("user", user);
+                result.put("success", true);
+                result.put("user", user);
+                return result;
+            }
+        }
+
+        User sessionUser = (User) session.getAttribute("user");
+        if (sessionUser != null) {
+            session.setAttribute("userId", sessionUser.getId());
             result.put("success", true);
-            result.put("user", user);
+            result.put("user", sessionUser);
         } else {
             result.put("success", false);
             result.put("message", "未登录");
@@ -84,19 +119,34 @@ public class UserController {
     }
 
     @PutMapping("/update")
-    public Map<String, Object> updateUser(@RequestBody Map<String, String> params, HttpSession session) {
+    public Map<String, Object> updateUser(
+            @RequestBody Map<String, String> params,
+            HttpSession session,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId
+    ) {
         Map<String, Object> result = new HashMap<>();
-        User currentUser = (User) session.getAttribute("user");
+        Integer requestUserId = null;
+        String requestUserIdValue = params.get("userId");
+        if (requestUserIdValue != null && !requestUserIdValue.isBlank()) {
+            try {
+                requestUserId = Integer.valueOf(requestUserIdValue.trim());
+            } catch (NumberFormatException ignored) {
+                requestUserId = null;
+            }
+        }
         
-        if (currentUser == null) {
+        Integer currentUserId = resolveCurrentUserId(session, requestUserId, headerUserId);
+        if (currentUserId == null) {
             result.put("success", false);
             result.put("message", "未登录");
             return result;
         }
         
         try {
-            User user = userService.updateUser(currentUser.getId(), params);
+            User user = userService.updateUser(currentUserId, params);
+            session.setAttribute("userId", user.getId());
             session.setAttribute("user", user);
+            UserContext.setUser(user);
             result.put("success", true);
             result.put("user", user);
         } catch (Exception e) {

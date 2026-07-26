@@ -3,6 +3,11 @@ package com.voice.recording.controller;
 import com.voice.recording.entity.User;
 import com.voice.recording.entity.VoiceRecording;
 import com.voice.recording.service.VoiceRecordingService;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -10,6 +15,8 @@ import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import jakarta.servlet.http.HttpSession;
+import java.io.File;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +75,28 @@ public class VoiceRecordingController implements WebMvcConfigurer {
         return voiceRecordingService.getUserRecordings(userId);
     }
 
+    @GetMapping("/recordings/{id}/media")
+    public ResponseEntity<Resource> getRecordingMedia(@PathVariable Integer id) {
+        try {
+            File audioFile = voiceRecordingService.getPlayableAudioFile(id);
+            MediaType mediaType = MediaType.APPLICATION_OCTET_STREAM;
+            String detectedType = Files.probeContentType(audioFile.toPath());
+            if (detectedType != null && !detectedType.isBlank()) {
+                mediaType = MediaType.parseMediaType(detectedType);
+            } else if (audioFile.getName().toLowerCase().endsWith(".mp3")) {
+                mediaType = MediaType.parseMediaType("audio/mpeg");
+            }
+
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + audioFile.getName() + "\"")
+                    .contentLength(audioFile.length())
+                    .contentType(mediaType)
+                    .body(new FileSystemResource(audioFile));
+        } catch (Exception e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
     @PutMapping("/recordings/{id}")
     public Map<String, String> updateName(@PathVariable Integer id,
                                           @RequestBody Map<String, String> body) {
@@ -75,6 +104,22 @@ public class VoiceRecordingController implements WebMvcConfigurer {
         Map<String, String> result = new HashMap<>();
         result.put("message", "名称更新成功");
         return result;
+    }
+
+    @DeleteMapping("/recordings/{id}")
+    public Map<String, Object> deleteRecording(@PathVariable Integer id) {
+        try {
+            voiceRecordingService.deleteRecording(id);
+            Map<String, Object> result = new HashMap<>();
+            result.put("success", true);
+            result.put("message", "录音删除成功");
+            return result;
+        } catch (Exception e) {
+            Map<String, Object> error = new HashMap<>();
+            error.put("success", false);
+            error.put("error", e.getMessage());
+            return error;
+        }
     }
 
     @PostMapping("/recordings/{id}/transcribe")

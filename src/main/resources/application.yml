@@ -21,3 +21,4 @@ mybatis-plus:
 
 file:
   upload-path: ./uploads/
+  ffmpeg-command: C:/Users/Judy/Downloads/ffmpeg-8.1.2-full_build/ffmpeg-8.1.2-full_build/bin/ffmpeg.exe
