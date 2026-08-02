@@ -213,7 +213,7 @@ public class VoiceRecordingService extends ServiceImpl<VoiceRecordingMapper, Voi
         Files.copy(file.getInputStream(), filePath);
 
         VoiceRecording recording = new VoiceRecording();
-        // 暂时不设置 userId（防止表中没有这个字段）
+        recording.setUserId(userId);
         recording.setName(name != null && !name.isBlank() ? name : newFilename);
         recording.setFilename(newFilename);
         recording.setFilepath(filePath.toString());
@@ -236,9 +236,12 @@ public class VoiceRecordingService extends ServiceImpl<VoiceRecordingMapper, Voi
     }
 
     public List<VoiceRecording> getUserRecordings(Integer userId) {
-        // 暂时简化：查询所有记录，不按用户过滤（防止表中没有 user_id 字段）
-        List<VoiceRecording> recordings = this.list(new LambdaQueryWrapper<VoiceRecording>()
-                .orderByDesc(VoiceRecording::getCreatedAt));
+        LambdaQueryWrapper<VoiceRecording> wrapper = new LambdaQueryWrapper<VoiceRecording>()
+                .orderByDesc(VoiceRecording::getCreatedAt);
+        if (userId != null) {
+            wrapper.eq(VoiceRecording::getUserId, userId);
+        }
+        List<VoiceRecording> recordings = this.list(wrapper);
         for (VoiceRecording recording : recordings) {
             try {
                 normalizeRecordingStorage(recording);
@@ -274,6 +277,13 @@ public class VoiceRecordingService extends ServiceImpl<VoiceRecordingMapper, Voi
         VoiceRecording recording = new VoiceRecording();
         recording.setId(id);
         recording.setName(name);
+        this.updateById(recording);
+    }
+
+    public void updateRecordingContent(Integer id, String content) {
+        VoiceRecording recording = new VoiceRecording();
+        recording.setId(id);
+        recording.setContent(content);
         this.updateById(recording);
     }
 

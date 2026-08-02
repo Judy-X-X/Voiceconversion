@@ -1,6 +1,7 @@
 package com.voice.recording.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -22,6 +23,10 @@ public class VoiceRecording {
     private String filepath;
     private Integer size;
     private String content;
+
+    @TableField(exist = false)
+    @JsonProperty("user_nickname")
+    private String userNickname;
     
     @JsonProperty("created_at")
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")

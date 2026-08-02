@@ -2,6 +2,7 @@ package com.voice.recording.controller;
 
 import com.voice.recording.entity.User;
 import com.voice.recording.entity.VoiceRecording;
+import com.voice.recording.service.UserService;
 import com.voice.recording.service.VoiceRecordingService;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -15,6 +16,7 @@ import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import jakarta.servlet.http.HttpSession;
+import java.util.ArrayList;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.HashMap;
@@ -28,6 +30,39 @@ import java.util.Map;
 public class VoiceRecordingController implements WebMvcConfigurer {
 
     private final VoiceRecordingService voiceRecordingService;
+    private final UserService userService;
+
+    private Integer resolveCurrentUserId(HttpSession session, String headerUserId) {
+        Object sessionUserId = session.getAttribute("userId");
+        if (sessionUserId instanceof Integer) {
+            return (Integer) sessionUserId;
+        }
+        if (headerUserId != null && !headerUserId.isBlank()) {
+            try {
+                return Integer.valueOf(headerUserId.trim());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private User resolveCurrentUser(HttpSession session, String headerUserId) {
+        Object sessionUser = session.getAttribute("user");
+        if (sessionUser instanceof User) {
+            return (User) sessionUser;
+        }
+        Integer userId = resolveCurrentUserId(session, headerUserId);
+        if (userId == null) {
+            return null;
+        }
+        User user = userService.getById(userId);
+        if (user != null) {
+            session.setAttribute("userId", user.getId());
+            session.setAttribute("user", user);
+        }
+        return user;
+    }
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
@@ -47,10 +82,18 @@ public class VoiceRecordingController implements WebMvcConfigurer {
     @PostMapping("/upload")
     public Map<String, Object> upload(@RequestParam("name") String name,
                                       @RequestParam("audio") MultipartFile file,
-                                      HttpSession session) {
+                                      HttpSession session,
+                                      @RequestHeader(value = "X-User-Id", required = false) String headerUserId) {
         try {
-            // 暂时简化：默认使用 userId=1，方便测试
-            Integer userId = 1;
+            User user = resolveCurrentUser(session, headerUserId);
+            if (user == null) {
+                Map<String, Object> error = new HashMap<>();
+                error.put("success", false);
+                error.put("message", "未登录");
+                return error;
+            }
+
+            Integer userId = user.getId();
             VoiceRecording recording = voiceRecordingService.uploadRecording(userId, name, file);
             Map<String, Object> result = new HashMap<>();
             result.put("id", recording.getId());
@@ -69,10 +112,51 @@ public class VoiceRecordingController implements WebMvcConfigurer {
     }
 
     @GetMapping("/recordings")
-    public List<VoiceRecording> getRecordings(HttpSession session) {
-        // 暂时简化：默认使用 userId=1，方便测试
-        Integer userId = 1;
-        return voiceRecordingService.getUserRecordings(userId);
+    public List<VoiceRecording> getRecordings(
+            HttpSession session,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId
+    ) {
+        User user = resolveCurrentUser(session, headerUserId);
+        if (user == null) {
+            return new ArrayList<>();
+        }
+        List<VoiceRecording> recordings;
+        if ("管理员".equals(user.getRole())) {
+            recordings = voiceRecordingService.getUserRecordings(null);
+        } else {
+            recordings = voiceRecordingService.getUserRecordings(user.getId());
+        }
+
+        if (recordings.isEmpty()) {
+            return recordings;
+        }
+
+        if ("管理员".equals(user.getRole())) {
+            List<Integer> userIds = new ArrayList<>();
+            for (VoiceRecording r : recordings) {
+                if (r.getUserId() != null && !userIds.contains(r.getUserId())) {
+                    userIds.add(r.getUserId());
+                }
+            }
+            Map<Integer, User> usersById = new HashMap<>();
+            if (!userIds.isEmpty()) {
+                for (User u : userService.listByIds(userIds)) {
+                    usersById.put(u.getId(), u);
+                }
+            }
+            for (VoiceRecording r : recordings) {
+                User owner = r.getUserId() == null ? null : usersById.get(r.getUserId());
+                String nickname = owner == null ? "" : (owner.getNickname() == null || owner.getNickname().isBlank() ? owner.getUsername() : owner.getNickname());
+                r.setUserNickname(nickname);
+            }
+        } else {
+            String nickname = user.getNickname() == null || user.getNickname().isBlank() ? user.getUsername() : user.getNickname();
+            for (VoiceRecording r : recordings) {
+                r.setUserNickname(nickname);
+            }
+        }
+
+        return recordings;
     }
 
     @GetMapping("/recordings/{id}/media")
@@ -104,6 +188,23 @@ public class VoiceRecordingController implements WebMvcConfigurer {
         Map<String, String> result = new HashMap<>();
         result.put("message", "名称更新成功");
         return result;
+    }
+
+    @PutMapping("/recordings/{id}/content")
+    public Map<String, Object> updateContent(@PathVariable Integer id,
+                                             @RequestBody Map<String, String> body) {
+        try {
+            voiceRecordingService.updateRecordingContent(id, body.get("content"));
+            Map<String, Object> result = new HashMap<>();
+            result.put("success", true);
+            result.put("message", "内容更新成功");
+            return result;
+        } catch (Exception e) {
+            Map<String, Object> error = new HashMap<>();
+            error.put("success", false);
+            error.put("error", e.getMessage());
+            return error;
+        }
     }
 
     @DeleteMapping("/recordings/{id}")

@@ -11,30 +11,52 @@ import java.util.Map;
 @Service
 public class UserService extends ServiceImpl<UserMapper, User> {
 
-    public User login(String username, String password) {
-        LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(User::getUsername, username)
+    public User login(String account, String password) {
+        if (account == null || account.isBlank() || password == null) {
+            return null;
+        }
+
+        String value = account.trim();
+
+        LambdaQueryWrapper<User> phoneWrapper = new LambdaQueryWrapper<>();
+        phoneWrapper.eq(User::getPhone, value)
                 .eq(User::getPassword, password);
-        return this.getOne(wrapper);
+        User phoneUser = this.getOne(phoneWrapper);
+        if (phoneUser != null) {
+            return phoneUser;
+        }
+
+        LambdaQueryWrapper<User> usernameWrapper = new LambdaQueryWrapper<>();
+        usernameWrapper.eq(User::getUsername, value)
+                .eq(User::getPassword, password);
+        return this.getOne(usernameWrapper);
     }
 
-    public User register(String username, String password, String nickname) {
-        // 检查用户名是否已存在
-        LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(User::getUsername, username);
-        if (this.count(wrapper) > 0) {
-            throw new RuntimeException("用户名已存在");
+    public User registerByPhone(String phone, String password, String nickname) {
+        if (phone == null || phone.isBlank()) {
+            throw new RuntimeException("手机号不能为空");
         }
-        
+        if (password == null || password.isBlank()) {
+            throw new RuntimeException("密码不能为空");
+        }
+
+        String trimmedPhone = phone.trim();
+
+        LambdaQueryWrapper<User> phoneWrapper = new LambdaQueryWrapper<>();
+        phoneWrapper.eq(User::getPhone, trimmedPhone);
+        if (this.count(phoneWrapper) > 0) {
+            throw new RuntimeException("手机号已存在");
+        }
+
         User user = new User();
-        user.setUsername(username);
+        user.setUsername(trimmedPhone);
         user.setPassword(password);
-        user.setNickname(nickname != null ? nickname : username);
+        user.setNickname(nickname != null && !nickname.isBlank() ? nickname.trim() : trimmedPhone);
         user.setAvatar("glasses");
         user.setRole("普通用户");
-        user.setPhone("");
+        user.setPhone(trimmedPhone);
         this.save(user);
-        return user;
+        return this.getById(user.getId());
     }
 
     public User updateUser(Integer id, Map<String, String> params) {

@@ -2,12 +2,18 @@ package com.voice.recording.controller;
 
 import com.voice.recording.context.UserContext;
 import com.voice.recording.entity.User;
+import com.voice.recording.entity.VoiceNotification;
+import com.voice.recording.service.VoiceNotificationService;
 import com.voice.recording.service.UserService;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.servlet.http.HttpSession;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -17,6 +23,7 @@ import java.util.Map;
 public class UserController {
 
     private final UserService userService;
+    private final VoiceNotificationService voiceNotificationService;
 
     private Integer resolveCurrentUserId(HttpSession session, Integer requestUserId, String headerUserId) {
         Object sessionUserId = session.getAttribute("userId");
@@ -39,9 +46,12 @@ public class UserController {
     @PostMapping("/login")
     public Map<String, Object> login(@RequestBody Map<String, String> params, HttpSession session) {
         String username = params.get("username");
+        String phone = params.get("phone");
         String password = params.get("password");
-        
-        User user = userService.login(username, password);
+
+        String account = phone != null && !phone.isBlank() ? phone : username;
+
+        User user = userService.login(account, password);
         Map<String, Object> result = new HashMap<>();
         
         if (user != null) {
@@ -61,12 +71,14 @@ public class UserController {
     @PostMapping("/register")
     public Map<String, Object> register(@RequestBody Map<String, String> params) {
         String username = params.get("username");
+        String phone = params.get("phone");
         String password = params.get("password");
         String nickname = params.get("nickname");
         
         Map<String, Object> result = new HashMap<>();
         try {
-            User user = userService.register(username, password, nickname);
+            String accountPhone = phone != null && !phone.isBlank() ? phone : username;
+            User user = userService.registerByPhone(accountPhone, password, nickname);
             result.put("success", true);
             result.put("user", user);
         } catch (Exception e) {
@@ -154,5 +166,71 @@ public class UserController {
             result.put("message", e.getMessage());
         }
         return result;
+    }
+
+    @GetMapping("/notifications")
+    public Map<String, Object> listNotifications(
+            HttpSession session,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestParam(value = "page", required = false, defaultValue = "1") Integer page,
+            @RequestParam(value = "pageSize", required = false, defaultValue = "20") Integer pageSize
+    ) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            Integer currentUserId = resolveCurrentUserId(session, null, headerUserId);
+            if (currentUserId == null) {
+                result.put("success", false);
+                result.put("message", "未登录");
+                result.put("data", new ArrayList<>());
+                result.put("total", 0);
+                return result;
+            }
+            LambdaQueryWrapper<VoiceNotification> wrapper = new LambdaQueryWrapper<VoiceNotification>()
+                    .eq(VoiceNotification::getUserId, currentUserId)
+                    .orderByDesc(VoiceNotification::getCreatedAt);
+            Page<VoiceNotification> pageResult = voiceNotificationService.page(new Page<>(page, pageSize), wrapper);
+            result.put("success", true);
+            result.put("data", pageResult.getRecords());
+            result.put("total", pageResult.getTotal());
+            result.put("page", pageResult.getCurrent());
+            result.put("pageSize", pageResult.getSize());
+            return result;
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("message", e.getMessage());
+            result.put("data", new ArrayList<>());
+            result.put("total", 0);
+            return result;
+        }
+    }
+
+    @PutMapping("/notifications/{id}/read")
+    public Map<String, Object> markNotificationRead(
+            @PathVariable Integer id,
+            HttpSession session,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId
+    ) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            Integer currentUserId = resolveCurrentUserId(session, null, headerUserId);
+            if (currentUserId == null) {
+                throw new RuntimeException("未登录");
+            }
+            VoiceNotification notification = voiceNotificationService.getById(id);
+            if (notification == null || !currentUserId.equals(notification.getUserId())) {
+                throw new RuntimeException("消息不存在");
+            }
+            VoiceNotification update = new VoiceNotification();
+            update.setId(id);
+            update.setReadFlag(1);
+            voiceNotificationService.updateById(update);
+            result.put("success", true);
+            result.put("message", "已读");
+            return result;
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("message", e.getMessage());
+            return result;
+        }
     }
 }
