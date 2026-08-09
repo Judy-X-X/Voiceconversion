@@ -13,23 +13,39 @@ public class UserService extends ServiceImpl<UserMapper, User> {
 
     public User login(String account, String password) {
         if (account == null || account.isBlank() || password == null) {
-            return null;
+            throw new RuntimeException("账号或密码不能为空");
         }
 
         String value = account.trim();
 
         LambdaQueryWrapper<User> phoneWrapper = new LambdaQueryWrapper<>();
-        phoneWrapper.eq(User::getPhone, value)
-                .eq(User::getPassword, password);
-        User phoneUser = this.getOne(phoneWrapper);
+        phoneWrapper.eq(User::getPhone, value).eq(User::getPassword, password);
+        User phoneUser = this.getOne(phoneWrapper, false);
         if (phoneUser != null) {
-            return phoneUser;
+            return validateUserStatus(phoneUser);
         }
 
         LambdaQueryWrapper<User> usernameWrapper = new LambdaQueryWrapper<>();
-        usernameWrapper.eq(User::getUsername, value)
-                .eq(User::getPassword, password);
-        return this.getOne(usernameWrapper);
+        usernameWrapper.eq(User::getUsername, value).eq(User::getPassword, password);
+        User nameUser = this.getOne(usernameWrapper, false);
+        if (nameUser != null) {
+            return validateUserStatus(nameUser);
+        }
+        throw new RuntimeException("手机号或密码错误");
+    }
+
+    private User validateUserStatus(User user) {
+        String status = user.getStatus();
+        if ("禁用".equals(status)) {
+            throw new RuntimeException("该账号已被禁用，请联系管理员");
+        }
+        if (user.getRole() == null || user.getRole().isBlank()) {
+            user.setRole("普通用户");
+        }
+        if (status == null || status.isBlank()) {
+            user.setStatus("启用");
+        }
+        return user;
     }
 
     public User registerByPhone(String phone, String password, String nickname) {

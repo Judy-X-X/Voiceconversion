@@ -44,26 +44,34 @@ public class UserController {
     }
 
     @PostMapping("/login")
-    public Map<String, Object> login(@RequestBody Map<String, String> params, HttpSession session) {
-        String username = params.get("username");
-        String phone = params.get("phone");
-        String password = params.get("password");
-
-        String account = phone != null && !phone.isBlank() ? phone : username;
-
-        User user = userService.login(account, password);
+    public Map<String, Object> login(@RequestBody(required = false) Map<String, String> params, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
-        
-        if (user != null) {
+        try {
+            if (params == null || params.isEmpty()) {
+                throw new RuntimeException("登录参数为空，请检查请求 Content-Type 是否为 application/json");
+            }
+            String username = params.get("username");
+            String phone = params.get("phone");
+            String password = params.get("password");
+
+            String account = (phone != null && !phone.isBlank()) ? phone : username;
+            if (password == null) {
+                throw new RuntimeException("密码不能为空");
+            }
+
+            User user = userService.login(account, password);
+            if (user == null) {
+                throw new RuntimeException("登录失败");
+            }
             session.setAttribute("userId", user.getId());
             session.setAttribute("user", user);
             UserContext.setUser(user);
-            
+
             result.put("success", true);
             result.put("user", user);
-        } else {
+        } catch (Exception e) {
             result.put("success", false);
-            result.put("message", "用户名或密码错误");
+            result.put("message", e.getMessage() == null || e.getMessage().isBlank() ? "登录失败" : e.getMessage());
         }
         return result;
     }
