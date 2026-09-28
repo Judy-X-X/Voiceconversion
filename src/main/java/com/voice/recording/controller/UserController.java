@@ -145,8 +145,10 @@ public class UserController {
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId
     ) {
         Map<String, Object> result = new HashMap<>();
+        Map<String, String> safeParams = params == null ? new HashMap<>() : new HashMap<>(params);
+        safeParams.remove("role");
         Integer requestUserId = null;
-        String requestUserIdValue = params.get("userId");
+        String requestUserIdValue = safeParams.get("userId");
         if (requestUserIdValue != null && !requestUserIdValue.isBlank()) {
             try {
                 requestUserId = Integer.valueOf(requestUserIdValue.trim());
@@ -163,7 +165,7 @@ public class UserController {
         }
         
         try {
-            User user = userService.updateUser(currentUserId, params);
+            User user = userService.updateUser(currentUserId, safeParams);
             session.setAttribute("userId", user.getId());
             session.setAttribute("user", user);
             UserContext.setUser(user);

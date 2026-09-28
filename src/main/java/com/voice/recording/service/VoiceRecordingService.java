@@ -9,6 +9,7 @@ import com.voice.recording.mapper.VoiceRecordingMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
@@ -306,12 +307,14 @@ public class VoiceRecordingService extends ServiceImpl<VoiceRecordingMapper, Voi
 
         try (CloseableHttpClient httpClient = HttpClients.createDefault()) {
             HttpPost httpPost = new HttpPost("http://localhost:8000/transcribe");
+            boolean manualRetryMode = recording.getContent() != null && !recording.getContent().trim().isEmpty();
 
             MultipartEntityBuilder builder = MultipartEntityBuilder.create();
             builder.addBinaryBody("file", audioFile);
+            builder.addTextBody("retry_mode", manualRetryMode ? "1" : "0", ContentType.TEXT_PLAIN);
             httpPost.setEntity(builder.build());
 
-            log.info("正在调用 Whisper 服务...");
+            log.info("正在调用 Whisper 服务，retry_mode={}", manualRetryMode);
             
             String response = httpClient.execute(httpPost, responseObj -> {
                 int statusCode = responseObj.getCode();

@@ -220,6 +220,31 @@ public class AdminController {
         }
     }
 
+    @GetMapping("/recordings/earliest-date")
+    public Map<String, Object> getEarliestRecordingDate(
+            HttpSession session,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId
+    ) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            requireAdmin(session, headerUserId);
+            LambdaQueryWrapper<VoiceRecording> wrapper = new LambdaQueryWrapper<VoiceRecording>()
+                    .select(VoiceRecording::getCreatedAt)
+                    .orderByAsc(VoiceRecording::getCreatedAt);
+            Page<VoiceRecording> pageResult = voiceRecordingService.page(new Page<>(1, 1), wrapper);
+            VoiceRecording rec = pageResult.getRecords().isEmpty() ? null : pageResult.getRecords().get(0);
+            String date = rec == null || rec.getCreatedAt() == null ? "" : rec.getCreatedAt().toLocalDate().toString();
+            result.put("success", true);
+            result.put("data", date);
+            return result;
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("message", e.getMessage());
+            result.put("data", "");
+            return result;
+        }
+    }
+
     private String csvEscape(String value) {
         if (value == null) {
             return "";
@@ -538,6 +563,44 @@ public class AdminController {
         }
     }
 
+    @PostMapping("/users/{id}/role")
+    public Map<String, Object> updateUserRole(
+            @PathVariable Integer id,
+            @RequestBody Map<String, String> body,
+            HttpSession session,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId
+    ) {
+        Map<String, Object> result = new HashMap<>();
+        User admin = null;
+        String errorMsg = null;
+        boolean success = false;
+        String role = null;
+        try {
+            admin = requireAdmin(session, headerUserId);
+            User target = userService.getById(id);
+            if (target == null) throw new RuntimeException("用户不存在");
+            role = body == null ? null : body.get("role");
+            if (role == null || (!"管理员".equals(role) && !"普通用户".equals(role))) {
+                throw new RuntimeException("角色非法");
+            }
+            User upd = new User();
+            upd.setId(id);
+            upd.setRole(role);
+            userService.updateById(upd);
+            success = true;
+            result.put("success", true);
+            result.put("message", "角色更新成功");
+            return result;
+        } catch (Exception e) {
+            errorMsg = e.getMessage();
+            result.put("success", false);
+            result.put("message", e.getMessage());
+            return result;
+        } finally {
+            operationLogService.log(admin, "修改用户角色", "管理员更新用户 ID=" + id + " 角色为 " + role, "用户", id, success, errorMsg);
+        }
+    }
+
     @PostMapping("/users/{id}/message")
     public Map<String, Object> sendMessage(
             @PathVariable Integer id,
@@ -767,6 +830,31 @@ public class AdminController {
             result.put("message", e.getMessage());
             result.put("data", new ArrayList<>());
             result.put("total", 0);
+            return result;
+        }
+    }
+
+    @GetMapping("/operation-logs/earliest-date")
+    public Map<String, Object> getEarliestOperationLogDate(
+            HttpSession session,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId
+    ) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            requireAdmin(session, headerUserId);
+            LambdaQueryWrapper<SystemOperationLog> wrapper = new LambdaQueryWrapper<SystemOperationLog>()
+                    .select(SystemOperationLog::getCreatedAt)
+                    .orderByAsc(SystemOperationLog::getCreatedAt);
+            Page<SystemOperationLog> pageResult = operationLogService.page(new Page<>(1, 1), wrapper);
+            SystemOperationLog log = pageResult.getRecords().isEmpty() ? null : pageResult.getRecords().get(0);
+            String date = log == null || log.getCreatedAt() == null ? "" : log.getCreatedAt().toLocalDate().toString();
+            result.put("success", true);
+            result.put("data", date);
+            return result;
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("message", e.getMessage());
+            result.put("data", "");
             return result;
         }
     }
